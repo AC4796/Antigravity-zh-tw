@@ -1,5 +1,5 @@
 /**
- * Antigravity 繁體中文（台灣）獨立 Shadow DOM 設定面板 (config-panel.js v0.9.1)
+ * Antigravity 繁體中文（台灣）獨立 Shadow DOM 設定面板 (config-panel.js v1.0.0)
  * 特性：
  * - 隔離於 #ag-zhtw-panel-host Shadow DOM，絕不污染宿主樣式且不被翻譯引擎掃描
  * - 可拖曳懸浮膠囊（記憶位置 + 視窗縮放自動防越界 + 雙擊快速啟停）
@@ -142,7 +142,7 @@
     // 可拖曳＋雙擊快切懸浮膠囊
     var fab = el('button', 'ag-fab');
     fab.type = 'button';
-    fab.setAttribute('title', '單擊開啟設定 · 雙擊快速切換中英 · 可拖曳移動 (Ctrl/Cmd+Shift+L)');
+    fab.setAttribute('title', '單擊開啟設定 · 雙擊快速切換中英 · 可拖曳移動 (F5 + F6)');
     var fabDot = el('span', 'ag-fab-dot');
     var fabTxt = el('span', '', '繁中');
     fab.appendChild(fabDot);
@@ -207,9 +207,9 @@
     var titleBox = el('div');
     var titleRow = el('div', 'ag-title-row');
     titleRow.appendChild(el('div', 'ag-title', 'Antigravity 繁體中文'));
-    titleRow.appendChild(el('span', 'ag-badge', 'v0.9.1'));
+    titleRow.appendChild(el('span', 'ag-badge', 'v1.0.0'));
     titleBox.appendChild(titleRow);
-    titleBox.appendChild(el('div', 'ag-sub', '純介面繁體中文化 · 快捷鍵 Ctrl/Cmd + Shift + L'));
+    titleBox.appendChild(el('div', 'ag-sub', '純介面繁體中文化 · 快捷鍵 F5 + F6（或 Ctrl/Cmd + Shift + L）'));
     var closeBtn = el('button', 'ag-close', '×');
     closeBtn.type = 'button';
     closeBtn.setAttribute('aria-label', '關閉');
@@ -283,6 +283,17 @@
     rowBrand.appendChild(segBrand);
     bodyGeneral.appendChild(rowBrand);
 
+    var rowUsageEn = el('div', 'ag-row');
+    var lblUsageEn = el('div');
+    lblUsageEn.appendChild(el('div', 'ag-label', '用量與配額維持英文'));
+    lblUsageEn.appendChild(el('div', 'ag-desc', '開啟後，用量、配額、重設倒數與點數文案維持英文原文'));
+    var swUsageEn = el('button', 'ag-switch');
+    swUsageEn.type = 'button';
+    swUsageEn.setAttribute('role', 'switch');
+    rowUsageEn.appendChild(lblUsageEn);
+    rowUsageEn.appendChild(swUsageEn);
+    bodyGeneral.appendChild(rowUsageEn);
+
     var rowTheme = el('div', 'ag-row ag-row-col');
     rowTheme.appendChild(el('div', 'ag-label', '設定面板外觀主題'));
     var segTheme = el('div', 'ag-seg');
@@ -309,7 +320,7 @@
     var rowFab = el('div', 'ag-row');
     var lblFab = el('div');
     lblFab.appendChild(el('div', 'ag-label', '顯示可拖曳懸浮設定鈕'));
-    lblFab.appendChild(el('div', 'ag-desc', '雙擊懸浮鈕可快速切換中／英，隱藏後按 Ctrl/Cmd+Shift+L 開啟'));
+    lblFab.appendChild(el('div', 'ag-desc', '雙擊懸浮鈕可快速切換中／英，隱藏後按 F5 + F6 開啟'));
     var swFab = el('button', 'ag-switch');
     swFab.type = 'button';
     swFab.setAttribute('role', 'switch');
@@ -610,6 +621,13 @@
       syncUI();
     });
 
+    swUsageEn.addEventListener('click', function () {
+      var ctrl = root.__AGY_ZHTW_CTRL__;
+      if (!ctrl) return;
+      ctrl.setUsageEnglish(!ctrl.getConfig().usageEnglish);
+      syncUI();
+    });
+
     swFab.addEventListener('click', function () {
       var ctrl = root.__AGY_ZHTW_CTRL__;
       if (!ctrl) return;
@@ -637,6 +655,7 @@
       applyFabPos(c.fabPos);
 
       swEnable.setAttribute('aria-checked', c.enabled ? 'true' : 'false');
+      swUsageEn.setAttribute('aria-checked', c.usageEnglish ? 'true' : 'false');
       swFab.setAttribute('aria-checked', c.showFab ? 'true' : 'false');
       fabDot.className = c.enabled ? 'ag-fab-dot' : 'ag-fab-dot off';
       fab.className = c.showFab ? 'ag-fab' : 'ag-fab hidden';
@@ -686,16 +705,54 @@
       });
     }
 
+    var heldFnKeys = { f5: false, f6: false };
+    var lastFnKeyTime = { f5: 0, f6: 0 };
+    var FN_CHORD_MS = 400;
+
+    function toggleModal() {
+      if (backdrop.className.indexOf('open') !== -1) closeModal();
+      else openModal();
+    }
+
     doc.addEventListener('keydown', function (e) {
       if (!e) return;
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && String(e.key || '').toLowerCase() === 'l') {
+      var k = String(e.key || '').toLowerCase();
+      if (k === 'f5' || k === 'f6') {
+        var now = Date.now();
+        var other = k === 'f5' ? 'f6' : 'f5';
+        heldFnKeys[k] = true;
+        lastFnKeyTime[k] = now;
+        if (heldFnKeys[other] || (lastFnKeyTime[other] > 0 && now - lastFnKeyTime[other] <= FN_CHORD_MS)) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (typeof e.stopPropagation === 'function') e.stopPropagation();
+          heldFnKeys.f5 = false;
+          heldFnKeys.f6 = false;
+          lastFnKeyTime.f5 = 0;
+          lastFnKeyTime.f6 = 0;
+          toggleModal();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'l') {
         if (typeof e.preventDefault === 'function') e.preventDefault();
-        if (backdrop.className.indexOf('open') !== -1) closeModal();
-        else openModal();
+        toggleModal();
       } else if (e.key === 'Escape' && backdrop.className.indexOf('open') !== -1) {
         closeModal();
       }
     });
+
+    doc.addEventListener('keyup', function (e) {
+      if (!e) return;
+      var k = String(e.key || '').toLowerCase();
+      if (k === 'f5' || k === 'f6') heldFnKeys[k] = false;
+    });
+
+    if (typeof root.addEventListener === 'function') {
+      root.addEventListener('blur', function () {
+        heldFnKeys.f5 = false;
+        heldFnKeys.f6 = false;
+      });
+    }
 
     doc.body.appendChild(host);
     syncUI();

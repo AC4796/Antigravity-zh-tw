@@ -1,6 +1,6 @@
 {
   "name": "antigravity-zh-tw",
-  "version": "0.9.1",
+  "version": "1.0.0",
   "description": "精簡高效版 Antigravity 桌面用戶端繁體中文（台灣）介面補丁，內建 Shadow DOM 設定面板與原位即時還原",
   "main": "cli.js",
   "bin": {

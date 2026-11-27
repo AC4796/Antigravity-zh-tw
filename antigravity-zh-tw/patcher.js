@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Antigravity 繁體中文（台灣）純介面補丁安裝、驗證與還原引擎 (patcher.js v0.9.1)
+ * Antigravity 繁體中文（台灣）純介面補丁安裝、驗證與還原引擎 (patcher.js v1.0.0)
  * 設計原則：
  * 1. 僅對 app.asar 內的 dist/preload.js 進行成對標記注入，完全不觸碰主進程 dist/utils.js；
  * 2. 寫入前後以 Node vm.Script 驗證 JavaScript 語法合法性；

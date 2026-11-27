@@ -1,5 +1,5 @@
 /**
- * Antigravity Traditional Chinese (zh-TW) Localization Engine (v0.9.1)
+ * Antigravity Traditional Chinese (zh-TW) Localization Engine (v1.0.0)
  * 基於 Antigravity-Chinese-Localization (MIT, v2.34.0) 詞庫與規則衍生，
  * 針對台灣繁體中文介面重構，內建前綴分桶正則引擎、Issue #58 DOM 物理隔離、
  * 免重啟即時還原原文與自訂詞條覆寫機制。
@@ -462,8 +462,9 @@
       if (lowerTail.indexOf('(opens in ') !== -1 && /^(.+?) \(opens in (external browser|a new tab)\)$/i.test(trimmed)) {
         return trimmed.replace(/^(.+?) \(opens in (external browser|a new tab)\)$/i, function (_m, prefix, kind) { return prefix + (/external/i.test(kind) ? '（在外部瀏覽器中開啟）' : '（在新分頁中開啟）'); });
       }
-      if (lowerTail.indexOf('reset') !== -1 && /^(.+?),\s*resets?\s+in\s+(.+)$/i.test(trimmed)) {
-        return trimmed.replace(/^(.+?),\s*resets?\s+in\s+(.+)$/i, function (_m, label, t) {
+      var resetDurRe = /^(.+?),\s*resets?\s+in\s+(<\s*1\s*m(?:in(?:ute)?s?)?|\d+\s*(?:d(?:ays?)?|h(?:(?:ou)?rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)(?:[,\s]+\d+\s*(?:d(?:ays?)?|h(?:(?:ou)?rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?))*)\.?$/i;
+      if (lowerTail.indexOf('reset') !== -1 && resetDurRe.test(trimmed)) {
+        return trimmed.replace(resetDurRe, function (_m, label, t) {
           var lMap = { 'weekly limit': '每週配額', 'daily limit': '每日配額', 'hourly limit': '每小時配額', 'monthly limit': '每月配額', '5-hour limit': '5 小時配額', 'five-hour limit': '5 小時配額', 'five hour limit': '5 小時配額' };
           return (lMap[label.trim().toLowerCase()] || lookupLower(label.trim()) || label.trim()) + '，' + formatDurationTw(t) + '後重設';
         });
@@ -688,6 +689,7 @@
       enabled: baseCfg && typeof baseCfg.enabled === 'boolean' ? baseCfg.enabled : true,
       language: 'zh-TW',
       brandTitle: (baseCfg && baseCfg.brandTitle) || 'english',
+      usageEnglish: baseCfg && typeof baseCfg.usageEnglish === 'boolean' ? baseCfg.usageEnglish : false,
       showFab: baseCfg && typeof baseCfg.showFab === 'boolean' ? baseCfg.showFab : true,
       theme: 'auto',
       fabPos: null,
@@ -703,6 +705,7 @@
             if (saved.brandTitle === 'english' || saved.brandTitle === 'translated' || saved.brandTitle === 'hidden') {
               cfg.brandTitle = saved.brandTitle;
             }
+            if (typeof saved.usageEnglish === 'boolean') cfg.usageEnglish = saved.usageEnglish;
             if (typeof saved.showFab === 'boolean') cfg.showFab = saved.showFab;
             if (saved.theme === 'auto' || saved.theme === 'dark' || saved.theme === 'light') cfg.theme = saved.theme;
             if (saved.fabPos && typeof saved.fabPos.right === 'number' && typeof saved.fabPos.bottom === 'number') {
@@ -733,6 +736,7 @@
         root.localStorage.setItem(STORAGE_KEY, JSON.stringify({
           enabled: cfg.enabled,
           brandTitle: cfg.brandTitle,
+          usageEnglish: Boolean(cfg.usageEnglish),
           showFab: cfg.showFab,
           theme: cfg.theme || 'auto',
           fabPos: cfg.fabPos || null,
@@ -745,7 +749,22 @@
   var I18N_DATA = (root && (root.__AGY_I18N_DATA__ || root.__AGY_I18N_DICT__)) || { exact: {}, patterns: [] };
   var runtimeConfig = loadPersistedPrefs(root && root.__AGY_I18N_CONFIG__);
   var defaultEngine = createI18nEngine(I18N_DATA, runtimeConfig.customDict);
-  var translateSingleUnit = defaultEngine.translate;
+  var USAGE_ENGLISH_RE = /\b(usage|quota|quotas|5[\s-]?h(?:our)?\s*limit|five[\s-]?hour\s*limit|weekly\s*limit|daily\s*(?:request\s*)?limit|rate\s*limits?|ai\s*credits?|credit\s*overages?|credits?\s*(?:left|remaining|used)|resets?\s+in|refreshes?\s+in|resets?\s+soon|refreshes?\s+soon|%\s*left|remaining\s*quota|baseline\s*(?:model\s*)?quota|starter\s*quota|plan\s*usage|extra\s*usage|context\s*usage|context\s*and\s*quota|quota\s*(?:reached|low|exhausted|indicator|refresh)|billing\s*model|auth\s+and\s+billing|get\s+more\s+ai\s+credits|view\s+usage)\b|^\d+\s*(?:d|h|m|s)(?:\s+\d+\s*(?:h|m|s))*\s+left$/i;
+
+  function isUsageText(rawStr) {
+    if (!rawStr) return false;
+    return USAGE_ENGLISH_RE.test(String(rawStr).trim());
+  }
+
+  function translateSingleUnit(rawStr) {
+    if (runtimeConfig.usageEnglish && isUsageText(rawStr)) {
+      var trimmed = String(rawStr || '').trim();
+      if (!runtimeConfig.customDict || !Object.prototype.hasOwnProperty.call(runtimeConfig.customDict, trimmed)) {
+        return null;
+      }
+    }
+    return defaultEngine.translate(rawStr);
+  }
 
   var IGNORED_TAGS = {
     SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, NOSCRIPT: 1, KBD: 1, SAMP: 1, VAR: 1,
@@ -1117,9 +1136,9 @@
       if (child.nodeType === 3) {
         if (child._agyOrigRaw !== undefined) {
           child.nodeValue = child._agyOrigRaw;
-          child._agyOriginal = undefined;
           delete child._agyOrigRaw;
         }
+        child._agyOriginal = undefined;
       } else if (child.nodeType === 1) {
         restoreElementToOriginal(child);
       }
@@ -1441,6 +1460,7 @@
         enabled: runtimeConfig.enabled,
         language: 'zh-TW',
         brandTitle: runtimeConfig.brandTitle,
+        usageEnglish: Boolean(runtimeConfig.usageEnglish),
         showFab: runtimeConfig.showFab,
         theme: runtimeConfig.theme || 'auto',
         fabPos: runtimeConfig.fabPos ? { right: runtimeConfig.fabPos.right, bottom: runtimeConfig.fabPos.bottom } : null,
@@ -1463,6 +1483,7 @@
     resetPrefs: function () {
       runtimeConfig.enabled = true;
       runtimeConfig.brandTitle = 'english';
+      runtimeConfig.usageEnglish = false;
       runtimeConfig.showFab = true;
       runtimeConfig.theme = 'auto';
       runtimeConfig.fabPos = null;
@@ -1517,6 +1538,15 @@
       runtimeConfig.brandTitle = mode;
       savePersistedPrefs(runtimeConfig);
       safeFullScan();
+    },
+    setUsageEnglish: function (flag) {
+      var next = Boolean(flag);
+      if (runtimeConfig.usageEnglish === next) return;
+      runtimeConfig.usageEnglish = next;
+      savePersistedPrefs(runtimeConfig);
+      defaultEngine.clearCache();
+      restoreAllOriginalText();
+      if (runtimeConfig.enabled) safeFullScan();
     },
     setShowFab: function (flag) {
       runtimeConfig.showFab = Boolean(flag);

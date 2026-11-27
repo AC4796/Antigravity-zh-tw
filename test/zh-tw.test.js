@@ -874,15 +874,15 @@ test('21. 備份檔遭手動刪除時 restore() 自動安全回退至原位清�
   }
 });
 
-test('22. v0.9.1 版本一致性與引擎冷啟動耗時 (< 25ms) 驗證', () => {
+test('22. v1.0.0 版本一致性與引擎冷啟動耗時 (< 25ms) 驗證', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const cliSrc = fs.readFileSync(path.join(ROOT, 'cli.js'), 'utf8');
   const panelSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'config-panel.js'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.equal(pkg.version, '0.9.1');
-  assert.ok(cliSrc.includes('v0.9.1'));
-  assert.ok(panelSrc.includes('v0.9.1'));
-  assert.ok(readme.includes('v0.9.1'));
+  assert.equal(pkg.version, '1.0.0');
+  assert.ok(cliSrc.includes('v1.0.0'));
+  assert.ok(panelSrc.includes('v1.0.0'));
+  assert.ok(readme.includes('v1.0.0'));
 
   const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', 'zh-TW.json'), 'utf8'));
   const t0 = performance.now();
@@ -971,4 +971,106 @@ test('24. 搜尋面板原樣回傳字串（如 Orchestrator / URL）不誤顯示
 
   assert.equal(previewBox.className, 'ag-preview show', '動態翻譯句子應顯示預覽框');
   assert.ok(searchList.textContent.includes('動態規則'), `應顯示動態規則提示，實際為: ${searchList.textContent}`);
+});
+
+test('25. Windows 批次檔 (.bat) 嚴格使用 CRLF 換行符，Shell 腳本 (.sh) 嚴格使用 LF', () => {
+  for (const bat of ['install.bat', 'uninstall.bat']) {
+    const raw = fs.readFileSync(path.join(ROOT, bat), 'utf8');
+    assert.ok(raw.includes('\r\n'), `${bat} 必須使用 Windows CRLF 換行符`);
+    assert.equal(raw.replace(/\r\n/g, '').includes('\n'), false, `${bat} 不得包含裸 LF（會導致 cmd.exe goto 標籤報錯）`);
+  }
+  for (const sh of ['install.sh', 'uninstall.sh']) {
+    const raw = fs.readFileSync(path.join(ROOT, sh), 'utf8');
+    assert.equal(raw.includes('\r'), false, `${sh} 必須使用 Unix LF 換行符`);
+  }
+});
+
+test('26. 用量與配額維持英文選項 (usageEnglish)：即時切換不影響一般 UI 翻譯且持久化', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', 'zh-TW.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const d = makeMockDom();
+  const storage = makeMockStorage();
+
+  const btnSet = d.el('button');
+  const tSet = d.text('Settings');
+  btnSet.appendChild(tSet);
+  d.body.appendChild(btnSet);
+
+  const mkItem = (txt) => {
+    const sp = d.el('span');
+    const tn = d.text(txt);
+    sp.appendChild(tn);
+    d.body.appendChild(sp);
+    return tn;
+  };
+  const tWeekly = mkItem('Weekly limit, resets in 2h 15m');
+  const t5h = mkItem('5-Hour Limit');
+  const tLeft = mkItem('2h 10m left');
+  const tCredits = mkItem('AI Credits');
+
+  const sandbox = { window: {}, document: d.doc, localStorage: storage, console, setTimeout, clearTimeout, performance };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-TW', brandTitle: 'english' };
+  sandbox.__AGY_I18N_DATA__ = dict;
+  vm.runInNewContext(rtSrc, sandbox);
+
+  const ctrl = sandbox.__AGY_ZHTW_CTRL__;
+  assert.equal(ctrl.getConfig().usageEnglish, false);
+  assert.equal(tSet.nodeValue, '設定');
+  assert.equal(tWeekly.nodeValue, '每週配額，2 小時 15 分鐘後重設');
+  assert.equal(t5h.nodeValue, '5 小時配額');
+  assert.equal(tLeft.nodeValue, '剩餘 2 小時 10 分鐘');
+
+  // 開啟「用量與配額維持英文」：用量立即還原英文，一般 UI 維持繁體中文
+  ctrl.setUsageEnglish(true);
+  assert.equal(ctrl.getConfig().usageEnglish, true);
+  assert.equal(tSet.nodeValue, '設定');
+  assert.equal(tWeekly.nodeValue, 'Weekly limit, resets in 2h 15m');
+  assert.equal(t5h.nodeValue, '5-Hour Limit');
+  assert.equal(tLeft.nodeValue, '2h 10m left');
+  assert.equal(tCredits.nodeValue, 'AI Credits');
+
+  // 關閉後立即恢復繁體中文
+  ctrl.setUsageEnglish(false);
+  assert.equal(tWeekly.nodeValue, '每週配額，2 小時 15 分鐘後重設');
+  assert.equal(t5h.nodeValue, '5 小時配額');
+
+  // 嚴格時間群組驗證：非純時間尾綴不應被 resets in 正則誤吞
+  assert.equal(ctrl.translatePreview('Weekly limit, resets in unknown text'), null);
+  assert.equal(ctrl.translatePreview('Weekly limit, resets in 2h 15m5-Hour Limit'), null);
+});
+
+test('27. 懸浮球設定面板支援 F5 + F6 組合鍵喚出與關閉（單按 F5 不誤觸）', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', 'zh-TW.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const panelSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'config-panel.js'), 'utf8');
+  const d = makeMockDom();
+  const sandbox = { window: {}, document: d.doc, localStorage: makeMockStorage(), console, setTimeout, clearTimeout, performance };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-TW', brandTitle: 'english' };
+  sandbox.__AGY_I18N_DATA__ = dict;
+  vm.runInNewContext(rtSrc + '\n' + panelSrc, sandbox);
+
+  const host = d.doc.getElementById('ag-zhtw-panel-host');
+  const wrap = host.shadowRoot.children[1];
+  const backdrop = wrap.children[1];
+
+  // 單按 F5 不應開啟面板
+  d.doc.dispatchEvent({ type: 'keydown', key: 'F5', preventDefault: () => {}, stopPropagation: () => {} });
+  assert.equal(backdrop.className.includes('open'), false);
+
+  // 接著按 F6（F5 + F6 組合鍵）應開啟面板
+  let prevented = false;
+  d.doc.dispatchEvent({ type: 'keydown', key: 'F6', preventDefault: () => { prevented = true; }, stopPropagation: () => {} });
+  assert.equal(prevented, true);
+  assert.equal(backdrop.className.includes('open'), true);
+
+  // 再按一次 F6 + F5 應關閉面板
+  d.doc.dispatchEvent({ type: 'keyup', key: 'F5' });
+  d.doc.dispatchEvent({ type: 'keyup', key: 'F6' });
+  d.doc.dispatchEvent({ type: 'keydown', key: 'F6', preventDefault: () => {}, stopPropagation: () => {} });
+  d.doc.dispatchEvent({ type: 'keydown', key: 'F5', preventDefault: () => {}, stopPropagation: () => {} });
+  assert.equal(backdrop.className.includes('open'), false);
 });
