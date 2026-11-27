@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Antigravity 繁體中文（台灣）純介面補丁安裝、驗證與還原引擎 (patcher.js v0.0.5)
+ * Antigravity 繁體中文（台灣）純介面補丁安裝、驗證與還原引擎 (patcher.js v0.9.1)
  * 設計原則：
  * 1. 僅對 app.asar 內的 dist/preload.js 進行成對標記注入，完全不觸碰主進程 dist/utils.js；
  * 2. 寫入前後以 Node vm.Script 驗證 JavaScript 語法合法性；
@@ -262,24 +262,6 @@ async function install(options = {}) {
     const alreadyPatched = currentPreloadRaw.includes(TAG_START);
     const cleanPreload = cleanPreloadSource(currentPreloadRaw);
 
-    const backupDir = path.join(stateDir, 'backups');
-    fs.mkdirSync(backupDir, { recursive: true });
-    const targetKey = crypto.createHash('sha256').update(path.resolve(targetAsar)).digest('hex').slice(0, 8);
-    const baseBackupPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-original.asar`);
-
-    const manifestPath = getManifestPath(stateDir);
-    const prevManifest = readManifestSafe(manifestPath);
-
-    let originalSha256 = prevManifest && prevManifest.originalSha256 ? prevManifest.originalSha256 : null;
-    if (!fs.existsSync(baseBackupPath)) {
-      if (!alreadyPatched) {
-        fs.copyFileSync(targetAsar, baseBackupPath);
-        originalSha256 = sha256File(baseBackupPath);
-      }
-    } else if (!originalSha256) {
-      originalSha256 = sha256File(baseBackupPath);
-    }
-
     const { dictContent, runtimeContent, panelContent } = loadResources(noPanel);
     const finalPreload = cleanPreload + generateZhTwPreloadCode(dictContent, runtimeContent, panelContent, { brandTitle, noPanel });
 
@@ -298,6 +280,24 @@ async function install(options = {}) {
         reinstalled: alreadyPatched,
         preloadBytes: Buffer.byteLength(finalPreload, 'utf8')
       };
+    }
+
+    const backupDir = path.join(stateDir, 'backups');
+    fs.mkdirSync(backupDir, { recursive: true });
+    const targetKey = crypto.createHash('sha256').update(path.resolve(targetAsar)).digest('hex').slice(0, 8);
+    const baseBackupPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-original.asar`);
+
+    const manifestPath = getManifestPath(stateDir);
+    const prevManifest = readManifestSafe(manifestPath);
+
+    let originalSha256 = prevManifest && prevManifest.originalSha256 ? prevManifest.originalSha256 : null;
+    if (!fs.existsSync(baseBackupPath)) {
+      if (!alreadyPatched) {
+        fs.copyFileSync(targetAsar, baseBackupPath);
+        originalSha256 = sha256File(baseBackupPath);
+      }
+    } else if (!originalSha256) {
+      originalSha256 = sha256File(baseBackupPath);
     }
 
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -345,6 +345,7 @@ async function install(options = {}) {
     } finally {
       try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch {}
       try { fs.rmSync(packedAsar, { force: true }); } catch {}
+      try { fs.rmSync(packedAsar + '.unpacked', { recursive: true, force: true }); } catch {}
     }
   } finally {
     releaseLock();
@@ -413,6 +414,7 @@ async function restore(options = {}) {
     } finally {
       try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch {}
       try { fs.rmSync(packedAsar, { force: true }); } catch {}
+      try { fs.rmSync(packedAsar + '.unpacked', { recursive: true, force: true }); } catch {}
     }
   } finally {
     releaseLock();

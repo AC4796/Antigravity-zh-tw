@@ -174,10 +174,19 @@ test('1. 詞庫完整性、台灣用語校訂、正則有效性與零殘留驗�
     assert.doesNotThrow(() => new RegExp(p.regex));
   }
 
-  // 確認常見陸式資訊用語已清零
-  for (const forbidden of ['智能体', '文件夹', '默认', '插件', '沙盒', '屏幕录制', '辅助功能', '訪問', '回調', '提權']) {
-    assert.equal(dictRaw.includes(forbidden), false, `詞庫不應殘留陸式用語: ${forbidden}`);
+  // 確認常見陸式資訊用語、批次取代誤傷與簡繁錯字已清零
+  for (const forbidden of [
+    '智能体', '文件夹', '默认', '插件', '沙盒', '屏幕录制', '辅助功能', '訪問', '回調', '提權',
+    '螢幕障', '域限性', '隱私權權政策', '預設值值', '客製化化', '執行階段間',
+    '修複', '批準', '昵稱', '外泄', '泄漏', '泄露', '標志',
+    '內置', '集成', '實例', '域名', '集群', '儀表盤', '字段', '對象', '大語言模型',
+    '網關', '分辨率', '回滾'
+  ]) {
+    assert.equal(dictRaw.includes(forbidden), false, `詞庫不應殘留陸式用語或錯字: ${forbidden}`);
   }
+  assert.equal(/工作流(?!程)/.test(dictRaw), false, '詞庫不應殘留未改為「工作流程」的「工作流」');
+  assert.equal(/(?<!演)算法/.test(dictRaw), false, '詞庫不應殘留未改為「演算法」的「算法」');
+  assert.equal(/用戶(?!端)/.test(dictRaw), false, '詞庫不應殘留單獨的陸式「用戶」（「用戶端」為台灣標準譯名除外）');
 
   const engine = createI18nEngine(dict);
   assert.equal(engine.translate('Settings'), '設定');
@@ -539,6 +548,7 @@ test('10. --dry-run 預演模式：驗證語法並回傳預估大小，且不修
     assert.equal(res.dryRun, true);
     assert.ok(res.preloadBytes > 400000);
     assert.equal(Buffer.compare(beforeBytes, fs.readFileSync(fakeAsar)), 0, 'dryRun 絕不可修改目標 app.asar');
+    assert.equal(fs.existsSync(path.join(stateDir, 'backups')), false, 'dryRun 絕不可建立備份資料夾或備份檔');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -864,15 +874,15 @@ test('21. 備份檔遭手動刪除時 restore() 自動安全回退至原位清�
   }
 });
 
-test('22. v0.0.5 版本一致性與引擎冷啟動耗時 (< 25ms) 驗證', () => {
+test('22. v0.9.1 版本一致性與引擎冷啟動耗時 (< 25ms) 驗證', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const cliSrc = fs.readFileSync(path.join(ROOT, 'cli.js'), 'utf8');
   const panelSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'config-panel.js'), 'utf8');
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  assert.equal(pkg.version, '0.0.5');
-  assert.ok(cliSrc.includes('v0.0.5'));
-  assert.ok(panelSrc.includes('v0.0.5'));
-  assert.ok(readme.includes('v0.0.5'));
+  assert.equal(pkg.version, '0.9.1');
+  assert.ok(cliSrc.includes('v0.9.1'));
+  assert.ok(panelSrc.includes('v0.9.1'));
+  assert.ok(readme.includes('v0.9.1'));
 
   const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', 'zh-TW.json'), 'utf8'));
   const t0 = performance.now();
@@ -880,4 +890,85 @@ test('22. v0.0.5 版本一致性與引擎冷啟動耗時 (< 25ms) 驗證', () =>
   const initMs = performance.now() - t0;
   assert.equal(eng.translate('Settings'), '設定');
   assert.ok(initMs < 25, `引擎初始化應 < 25ms，實際 ${initMs.toFixed(2)}ms`);
+});
+
+test('23. 含 unpacked 項目之 ASAR 安裝與原位還原後，不遺留暫存 .asar.unpacked 資料夾', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-zhtw-unp-'));
+  const srcDir = path.join(tmpRoot, 'src');
+  const stateDir = path.join(tmpRoot, 'state');
+  const fakeAsar = path.join(tmpRoot, 'app.asar');
+  const listTempUnpacked = () => fs.readdirSync(os.tmpdir()).filter(n => n.startsWith('ag-zhtw-') && n.endsWith('.asar.unpacked'));
+  const beforeUnpacked = new Set(listTempUnpacked());
+
+  try {
+    fs.mkdirSync(path.join(srcDir, 'dist'), { recursive: true });
+    fs.mkdirSync(path.join(srcDir, 'native'), { recursive: true });
+    fs.writeFileSync(path.join(srcDir, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.35.2' }), 'utf8');
+    fs.writeFileSync(path.join(srcDir, 'dist', 'preload.js'), '"use strict";\n', 'utf8');
+    fs.writeFileSync(path.join(srcDir, 'native', 'addon.node'), 'binary-stub', 'utf8');
+    await builtinAsar.createPackageWithOptions(srcDir, fakeAsar, { unpackedPaths: new Set(['native/addon.node']) });
+
+    const resIns = await install({ path: fakeAsar, stateDir });
+    assert.equal(resIns.ok, true);
+    assert.deepEqual(
+      listTempUnpacked().filter(n => !beforeUnpacked.has(n)),
+      [],
+      'install() 結束後不應在暫存目錄遺留 .asar.unpacked'
+    );
+
+    const resRest = await restore({ path: fakeAsar, stateDir, inPlace: true });
+    assert.equal(resRest.ok, true);
+    assert.deepEqual(
+      listTempUnpacked().filter(n => !beforeUnpacked.has(n)),
+      [],
+      'restore({ inPlace: true }) 結束後不應在暫存目錄遺留 .asar.unpacked'
+    );
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('24. 搜尋面板原樣回傳字串（如 Orchestrator / URL）不誤顯示動態翻譯提示', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'i18n', 'zh-TW.json'), 'utf8'));
+  const rtSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'i18n-runtime.js'), 'utf8');
+  const panelSrc = fs.readFileSync(path.join(ROOT, 'i18n', 'config-panel.js'), 'utf8');
+  const d = makeMockDom();
+  const timers = [];
+  const sandbox = {
+    window: {}, document: d.doc, localStorage: makeMockStorage(),
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {},
+    console, performance
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.__AGY_I18N_CONFIG__ = { enabled: true, language: 'zh-TW', brandTitle: 'english' };
+  sandbox.__AGY_I18N_DATA__ = dict;
+  vm.runInNewContext(rtSrc + '\n' + panelSrc, sandbox);
+
+  const host = d.doc.getElementById('ag-zhtw-panel-host');
+  const wrap = host.shadowRoot.children[1];
+  const backdrop = wrap.children[1];
+  const modal = backdrop.children[0];
+  const bodySearch = modal.children[3];
+  const searchInp = bodySearch.children[0];
+  const previewBox = bodySearch.children[1];
+  const searchList = bodySearch.children[2];
+
+  // 模擬搜尋原樣回傳字串：URL
+  searchInp.value = 'https://example.com/no-match';
+  searchInp.dispatchEvent({ type: 'input' });
+  while (timers.length) timers.shift()();
+
+  assert.equal(previewBox.className, 'ag-preview', '原樣回傳字串應隱藏預覽框');
+  assert.ok(searchList.textContent.includes('找不到符合'), `應顯示找不到符合提示，實際為: ${searchList.textContent}`);
+  assert.equal(searchList.textContent.includes('動態規則'), false, '不應誤顯示動態規則即時翻譯');
+
+  // 模擬搜尋真正由動態規則翻譯的句子
+  searchInp.value = 'Thought for 9s';
+  searchInp.dispatchEvent({ type: 'input' });
+  while (timers.length) timers.shift()();
+
+  assert.equal(previewBox.className, 'ag-preview show', '動態翻譯句子應顯示預覽框');
+  assert.ok(searchList.textContent.includes('動態規則'), `應顯示動態規則提示，實際為: ${searchList.textContent}`);
 });

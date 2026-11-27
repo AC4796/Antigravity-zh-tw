@@ -1,5 +1,5 @@
 /**
- * Antigravity 繁體中文（台灣）獨立 Shadow DOM 設定面板 (config-panel.js v0.0.5)
+ * Antigravity 繁體中文（台灣）獨立 Shadow DOM 設定面板 (config-panel.js v0.9.1)
  * 特性：
  * - 隔離於 #ag-zhtw-panel-host Shadow DOM，絕不污染宿主樣式且不被翻譯引擎掃描
  * - 可拖曳懸浮膠囊（記憶位置 + 視窗縮放自動防越界 + 雙擊快速啟停）
@@ -207,7 +207,7 @@
     var titleBox = el('div');
     var titleRow = el('div', 'ag-title-row');
     titleRow.appendChild(el('div', 'ag-title', 'Antigravity 繁體中文'));
-    titleRow.appendChild(el('span', 'ag-badge', 'v0.0.5'));
+    titleRow.appendChild(el('span', 'ag-badge', 'v0.9.1'));
     titleBox.appendChild(titleRow);
     titleBox.appendChild(el('div', 'ag-sub', '純介面繁體中文化 · 快捷鍵 Ctrl/Cmd + Shift + L'));
     var closeBtn = el('button', 'ag-close', '×');
@@ -410,7 +410,8 @@
       }
       var ctrl = root.__AGY_ZHTW_CTRL__;
       var liveRes = ctrl && typeof ctrl.translatePreview === 'function' ? ctrl.translatePreview(q) : null;
-      if (liveRes && liveRes !== q) {
+      var hasLiveTranslation = Boolean(liveRes && liveRes !== q);
+      if (hasLiveTranslation) {
         lastPreviewEn = q;
         lastPreviewTw = liveRes;
         previewTxt.textContent = '即時譯文：' + liveRes;
@@ -422,7 +423,7 @@
 
       var hits = ctrl ? ctrl.searchDictionary(q, 30) : [];
       if (hits.length === 0) {
-        searchList.appendChild(el('div', 'ag-empty', liveRes ? '此句由動態規則／正則即時翻譯（非靜態詞條）' : '找不到符合「' + q + '」的詞條'));
+        searchList.appendChild(el('div', 'ag-empty', hasLiveTranslation ? '此句由動態規則／正則即時翻譯（非靜態詞條）' : '找不到符合「' + q + '」的詞條'));
         return;
       }
       hits.forEach(function (item) {

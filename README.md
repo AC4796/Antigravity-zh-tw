@@ -1,4 +1,4 @@
-# Antigravity 繁體中文（台灣）介面精簡版 v0.0.5 (`antigravity-zh-tw`)
+# Antigravity 繁體中文（台灣）介面精簡版 v0.9.1 (`antigravity-zh-tw`)
 
 本專案參考 `elviscjn-cjn/antigravity-context-viewer` 與 `Antigravity-Chinese-Localization` 並深度重構精簡，**完全移除** Token 監控、上下文看板、免 TUN 代理、CLI 監控與帳號切換等附加功能，專注於提供高效、純淨、可即時微調的 **Antigravity 桌面用戶端繁體中文（台灣慣用語）介面**。
 

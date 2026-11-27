@@ -1,5 +1,5 @@
 /**
- * Antigravity Traditional Chinese (zh-TW) Localization Engine (v0.0.5)
+ * Antigravity Traditional Chinese (zh-TW) Localization Engine (v0.9.1)
  * 基於 Antigravity-Chinese-Localization (MIT, v2.34.0) 詞庫與規則衍生，
  * 針對台灣繁體中文介面重構，內建前綴分桶正則引擎、Issue #58 DOM 物理隔離、
  * 免重啟即時還原原文與自訂詞條覆寫機制。

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Antigravity 繁體中文介面補丁 CLI (v0.0.5)
+ * Antigravity 繁體中文介面補丁 CLI (v0.9.1)
  */
 
 const fs = require('fs');
@@ -11,7 +11,7 @@ const { install, restore, getStatus, verify } = require('./patcher');
 
 function printHelp() {
   console.log(`
-Antigravity 繁體中文（台灣）介面補丁 v0.0.5 (antigravity-zh-tw)
+Antigravity 繁體中文（台灣）介面補丁 v0.9.1 (antigravity-zh-tw)
 
 用法：
   node cli.js install [選項]     安裝或更新繁體中文介面
