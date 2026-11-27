@@ -1,0 +1,29 @@
+{
+  "name": "antigravity-zh-tw",
+  "version": "0.9.1",
+  "description": "精簡高效版 Antigravity 桌面用戶端繁體中文（台灣）介面補丁，內建 Shadow DOM 設定面板與原位即時還原",
+  "main": "cli.js",
+  "bin": {
+    "antigravity-zh-tw": "./cli.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "install-zh": "node cli.js install",
+    "restore": "node cli.js restore",
+    "status": "node cli.js status",
+    "verify": "node cli.js verify",
+    "bench": "node cli.js bench",
+    "doctor": "node cli.js doctor",
+    "test": "node --test test/zh-tw.test.js"
+  },
+  "keywords": [
+    "antigravity",
+    "zh-tw",
+    "traditional-chinese",
+    "localization",
+    "i18n"
+  ],
+  "license": "MIT"
+}
